@@ -39,17 +39,20 @@ The first analysis downloads the public pretrained weights into the persistent `
 
 ## Local development
 
-Backend (Python 3.11 recommended):
+Backend (Python 3.11 recommended): Terminal 1
 
 ```bash
 python3.11 -m venv .venv
-source .venv/bin/activate
+.\.venv\Scripts\Activate.ps1
 pip install -r backend/requirements.txt
-export DATABASE_URL=sqlite:///./clinical_insights.db
-cd backend && alembic upgrade head && uvicorn app.main:app --reload
+$env:DATABASE_URL = "sqlite:///./clinical_insights.db"
+cd backend
+alembic upgrade head
+python -m app.cli create-user --email admin@example.com --name "Admin User" --role admin
+uvicorn app.main:app --reload
 ```
-
-Frontend:
+`
+Frontend: Terminal 2
 
 ```bash
 cd frontend

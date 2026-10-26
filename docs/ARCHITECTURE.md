@@ -7,8 +7,12 @@ flowchart LR
   F --> A[JWT + RBAC]
   F --> P[(PostgreSQL)]
   F --> S[(Protected image volume)]
-  F --> M[TorchXRayVision DenseNet121]
-  M --> G[Grad-CAM]
+  F --> V[Region anatomy validators]
+  V --> K[Model capability registry]
+  K --> C[TorchXRayVision DenseNet121 - chest]
+  K --> M[Local MURA DenseNet169 - shoulder elbow wrist]
+  C --> G[Grad-CAM]
+  M --> G
   F --> R[ReportLab PDF]
 ```
 
@@ -20,15 +24,16 @@ sequenceDiagram
   participant UI as Next.js
   participant API as FastAPI
   participant DB as PostgreSQL
-  participant ML as DenseNet121
-  User->>UI: Select de-identified CR/DX
+  participant ML as Regional model adapter
+  User->>UI: Select body part and de-identified CR/DX
   UI->>API: Create study and upload image
-  API->>API: Decode, validate, normalize storage
+  API->>API: Decode, validate selected anatomy, normalize storage
   API->>DB: Persist study and image metadata
-  UI->>API: Start analysis
+  API->>API: Check regional model registry
+  UI->>API: Start analysis when available
   API->>ML: Preprocess and infer
-  ML-->>API: 18 scores + feature gradients
-  API->>API: Apply upstream thresholds; create Grad-CAM
+  ML-->>API: Chest labels or binary abnormality score + gradients
+  API->>API: Apply model-specific thresholds; create Grad-CAM
   API->>DB: Store outputs, report, and audit event
   API-->>UI: Completed job
   UI-->>User: Preliminary output + disclaimer
@@ -38,10 +43,18 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  I[Chest radiograph] --> V[Validation]
-  V -->|accepted| X[224x224 grayscale normalization]
+  I[Selected-region radiograph] --> V[Quality + DICOM validation]
+  V --> A{Anatomy router}
+  A -->|chest| B[ChestX-Det]
+  A -->|other CR/DX| F[FleXray]
+  B --> K{Capability registry}
+  F --> K
+  K -->|chest| X[224x224 chest preprocessing]
+  K -->|shoulder elbow wrist + checkpoint| Y[320x320 MURA preprocessing]
+  K -->|weights unavailable| N[Validated study; no diagnostic output]
   V -->|rejected| E[Explicit validation error]
   X --> D[DenseNet inference]
+  Y --> D
   D --> O[Raw sigmoid scores]
   O --> T[Per-label thresholds]
   D --> C[Grad-CAM]

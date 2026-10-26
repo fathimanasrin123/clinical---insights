@@ -1,6 +1,6 @@
 from datetime import datetime
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
-from app.models.entities import Role, ReviewStatus, StudyStatus
+from app.models.entities import BodyPart, Role, ReviewStatus, StudyStatus
 
 
 class ORMModel(BaseModel):
@@ -37,6 +37,7 @@ class UserUpdate(BaseModel):
 
 class StudyCreate(BaseModel):
     modality: str = Field(default="CR", pattern="^(CR|DX)$")
+    body_part: BodyPart = BodyPart.chest
     notes: str | None = Field(default=None, max_length=2000)
     patient_reference: str | None = Field(default=None, max_length=80)
 
@@ -52,6 +53,7 @@ class StudyOut(ORMModel):
     id: str
     reference_number: str
     modality: str
+    body_part: BodyPart
     notes: str | None
     status: StudyStatus
     review_status: ReviewStatus

@@ -11,7 +11,9 @@ from app.core.config import settings
 from app.core.security import create_access_token, hash_password, verify_password
 from app.db.session import get_db
 from app.ml.inference import MODEL_ID, MODEL_VERSION, ModelUnavailable, engine
-from app.models import AIPrediction, AnalysisJob, AuditLog, ClinicalReport, ClinicalReview, ImageAnnotation, ImagingStudy, MedicalImage, Patient, ReviewStatus, Role, StudyStatus, User
+from app.ml.mura_inference import mura_engine
+from app.ml.registry import capability_for, registry_payload
+from app.models import AIPrediction, AnalysisJob, AuditLog, BodyPart, ClinicalReport, ClinicalReview, ImageAnnotation, ImagingStudy, MedicalImage, Patient, ReviewStatus, Role, StudyStatus, User
 from app.schemas.api import LoginRequest, ReviewCreate, ReviewOut, StudyCreate, StudyDetail, StudyOut, UserCreate, UserOut, UserUpdate
 from app.services.audit import log_event
 from app.services.reports import observation_text, render_pdf, specialty_for
@@ -61,11 +63,11 @@ def create_study(payload: StudyCreate, user: User = Depends(current_user), db: S
             patient = Patient(reference_code=payload.patient_reference)
             db.add(patient)
             db.flush()
-    ref = f"CXR-{datetime.now(timezone.utc):%Y%m%d}-{uuid.uuid4().hex[:6].upper()}"
-    study = ImagingStudy(reference_number=ref, owner_id=user.id, patient_id=patient.id if patient else None, modality=payload.modality, notes=payload.notes)
+    ref = f"XR-{datetime.now(timezone.utc):%Y%m%d}-{uuid.uuid4().hex[:6].upper()}"
+    study = ImagingStudy(reference_number=ref, owner_id=user.id, patient_id=patient.id if patient else None, modality=payload.modality, body_part=payload.body_part.value, notes=payload.notes)
     db.add(study)
     db.flush()
-    log_event(db, "study.create", "study", study.id, user, reference=ref)
+    log_event(db, "study.create", "study", study.id, user, reference=ref, body_part=payload.body_part.value)
     db.commit()
     db.refresh(study)
     return study
@@ -93,13 +95,14 @@ async def upload_image(study_id: str, file: UploadFile = File(...), user: User =
     study = study_or_404(db, study_id, user)
     if study.images:
         raise HTTPException(409, "This study already has an image")
-    stored = await validate_and_store(file, study.id)
+    stored = await validate_and_store(file, study.id, BodyPart(study.body_part))
     validation = stored.pop("validation")
     image = MedicalImage(study_id=study.id, original_name=Path(file.filename or "radiograph").name, **stored)
     db.add(image)
     log_event(db, "image.upload", "study", study.id, user, sha256=stored["sha256"], validation=validation)
     db.commit()
-    return {"id": image.id, "width": image.width, "height": image.height, "validation": validation, "message": "Chest radiograph anatomy validated and stored"}
+    region_name = capability_for(study.body_part).display_name
+    return {"id": image.id, "width": image.width, "height": image.height, "validation": validation, "message": f"{region_name} radiograph anatomy validated and stored"}
 
 
 @router.post("/studies/{study_id}/analyze", status_code=202)
@@ -107,13 +110,28 @@ def analyze(study_id: str, user: User = Depends(current_user), db: Session = Dep
     study = study_or_404(db, study_id, user)
     if not study.images:
         raise HTTPException(409, "Upload a validated radiograph first")
-    job = AnalysisJob(study_id=study.id, status=StudyStatus.processing, model_name=MODEL_ID, model_version=MODEL_VERSION)
+    capability = capability_for(study.body_part)
+    if not capability.analysis_available:
+        raise HTTPException(
+            409,
+            f"{capability.display_name} anatomy was validated, but no verified pathology model is configured for this region. No diagnostic prediction was generated.",
+        )
+    model_name = capability.pathology_model or MODEL_ID
+    model_version = MODEL_VERSION if study.body_part == BodyPart.chest.value else "checkpoint-metadata"
+    job = AnalysisJob(study_id=study.id, status=StudyStatus.processing, model_name=model_name, model_version=model_version)
     study.status = StudyStatus.processing
     study.error_message = None
     db.add(job)
     db.commit()
     try:
-        result = engine.analyze(safe_path(study.images[0].storage_key))
+        if study.body_part == BodyPart.chest.value:
+            result = engine.analyze(safe_path(study.images[0].storage_key))
+        else:
+            result = mura_engine.analyze(
+                safe_path(study.images[0].storage_key),
+                BodyPart(study.body_part),
+            )
+            job.model_version = mura_engine.version
         db.query(AIPrediction).filter(AIPrediction.study_id == study.id).delete()
         for row in result.predictions:
             db.add(AIPrediction(study_id=study.id, **row))
@@ -134,7 +152,7 @@ def analyze(study_id: str, user: User = Depends(current_user), db: Session = Dep
         study.status = StudyStatus.completed
         job.status = StudyStatus.completed
         job.completed_at = datetime.now(timezone.utc)
-        log_event(db, "analysis.complete", "study", study.id, user, model=MODEL_ID)
+        log_event(db, "analysis.complete", "study", study.id, user, model=model_name)
         db.commit()
     except ModelUnavailable as exc:
         study.status = StudyStatus.failed
@@ -277,4 +295,9 @@ def audit_logs(admin: User = Depends(require_roles(Role.admin)), db: Session = D
 def model_info(user: User = Depends(current_user)):
     from app.ml.validation import VALIDATOR_ID, validator
     return {"name": MODEL_ID, "version": MODEL_VERSION, "weights": settings.model_weights, "labels": ["Atelectasis", "Consolidation", "Infiltration", "Pneumothorax", "Edema", "Emphysema", "Fibrosis", "Effusion", "Pneumonia", "Pleural Thickening", "Cardiomegaly", "Nodule", "Mass", "Hernia", "Lung Lesion", "Fracture", "Lung Opacity", "Enlarged Cardiomediastinum"], "status": "loaded" if engine.model is not None else ("error" if engine.error else "loads_on_first_analysis"), "error": engine.error, "input_validator": {"name": VALIDATOR_ID, "status": "loaded" if validator.model is not None else ("error" if validator.error else "loads_on_first_upload"), "error": validator.error}, "license": "Apache-2.0 (TorchXRayVision library; dataset terms apply)", "intended_use": "Research and educational chest-radiograph decision support only"}
+
+
+@router.get("/models/registry")
+def model_registry(user: User = Depends(current_user)):
+    return registry_payload()
 

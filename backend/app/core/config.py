@@ -15,6 +15,10 @@ class Settings(BaseSettings):
     model_weights: str = "densenet121-res224-all"
     model_cache: Path = Path("./model-cache")
     model_auto_download: bool = True
+    flexray_model_id: str = "VictorButoi/flexray"
+    flexray_revision: str = "6b63ddf09cfdff99aea494e3738cf243a4e22cdb"
+    mura_weights: Path = Path("./model-cache/mura-densenet169.pt")
+    mura_weights_sha256: str = ""
     cookie_secure: bool = False
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 

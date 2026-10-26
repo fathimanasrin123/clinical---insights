@@ -25,7 +25,7 @@ services:
       MODEL_CACHE: /app/model-cache
     volumes:
       - ./storage:/app/storage
-      - model_cache:/app/model-cache
+      - ./model-cache:/app/model-cache
     ports: ["8000:8000"]
     depends_on:
       db:
@@ -48,5 +48,4 @@ services:
         condition: service_healthy
 volumes:
   postgres_data:
-  model_cache:
 

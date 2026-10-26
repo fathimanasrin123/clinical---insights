@@ -27,6 +27,30 @@ class StudyStatus(str, enum.Enum):
     failed = "failed"
 
 
+class BodyPart(str, enum.Enum):
+    chest = "chest"
+    ribs = "ribs"
+    shoulder = "shoulder"
+    clavicle = "clavicle"
+    humerus = "humerus"
+    elbow = "elbow"
+    forearm = "forearm"
+    wrist = "wrist"
+    hand = "hand"
+    finger = "finger"
+    pelvis_hip = "pelvis_hip"
+    femur = "femur"
+    knee = "knee"
+    lower_leg = "lower_leg"
+    ankle = "ankle"
+    foot = "foot"
+    cervical_spine = "cervical_spine"
+    thoracic_spine = "thoracic_spine"
+    lumbar_spine = "lumbar_spine"
+    skull = "skull"
+    abdomen = "abdomen"
+
+
 class ReviewStatus(str, enum.Enum):
     pending = "pending"
     approved = "approved"
@@ -60,6 +84,9 @@ class ImagingStudy(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     patient_id: Mapped[str | None] = mapped_column(ForeignKey("patients.id"), nullable=True)
     modality: Mapped[str] = mapped_column(String(20), default="CR")
+    # Stored as text so new routing categories do not require a database enum
+    # migration. API validation still constrains this value to BodyPart.
+    body_part: Mapped[str] = mapped_column(String(40), default=BodyPart.chest.value, index=True)
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[StudyStatus] = mapped_column(Enum(StudyStatus), default=StudyStatus.uploaded, index=True)
     review_status: Mapped[ReviewStatus] = mapped_column(Enum(ReviewStatus), default=ReviewStatus.pending, index=True)

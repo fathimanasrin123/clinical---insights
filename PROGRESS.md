@@ -5,6 +5,7 @@
 - [x] SQLAlchemy schema and initial Alembic migration
 - [x] JWT cookie authentication, Argon2 hashing, and role checks
 - [x] Study/image upload, validation, ownership, and protected files
+- [x] Pretrained chest-anatomy gate rejects blank, photograph, noise, and unsupported non-chest inputs before analysis
 - [x] Real TorchXRayVision DenseNet121 inference with explicit failure mode
 - [x] Grad-CAM heatmap and overlay generation
 - [x] Structured report, specialty rules, review history, and PDF export

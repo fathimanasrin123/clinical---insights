@@ -15,7 +15,7 @@ Clinical Insights turns a de-identified chest CR/DX image into model scores, a m
 | ID | Requirement | Implementation |
 |---|---|---|
 | FR-01 | Secure login/logout/current-user | HttpOnly JWT cookie, Argon2 hash |
-| FR-02 | Validate and store chest radiographs | JPEG, PNG, CR/DX DICOM; size, decode, resolution, contrast checks |
+| FR-02 | Validate and store chest radiographs | JPEG, PNG, frontal chest CR/DX DICOM; decode, color, dimensions, contrast, and pretrained anatomical segmentation gate |
 | FR-03 | Run trained model or fail explicitly | TorchXRayVision pretrained weights; HTTP 503 on load failure |
 | FR-04 | Show scores and explainability | 18 verified labels, thresholds, Grad-CAM/overlay |
 | FR-05 | Generate preliminary report | Stored observations, specialty mapping, PDF |
@@ -27,7 +27,7 @@ Clinical Insights turns a de-identified chest CR/DX image into model scores, a m
 
 - Responsive layout down to mobile widths; keyboard-accessible native controls.
 - Server-side authorization on every protected object route.
-- No silently accepted unsupported modality, fake prediction, or fabricated performance metric.
+- No silently accepted unsupported modality or non-chest input, fake prediction, or fabricated performance metric.
 - Persistent relational storage and durable upload/model volumes in Docker Compose.
 - Clear intended-use and uncertainty language in the UI and report.
 

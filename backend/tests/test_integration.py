@@ -1,10 +1,13 @@
 import numpy as np
 from app.ml.inference import InferenceResult
 from app.api import router as router_module
+from app.ml.validation import AnatomyValidation
+from app.services import storage as storage_module
 from tests.conftest import png_bytes
 
 
 def test_upload_analysis_report_review_pdf(client, monkeypatch):
+    monkeypatch.setattr(storage_module.validator, "validate", lambda _image: AnatomyValidation("test-anatomy-validator", .16, .16, .39))
     assert client.post("/api/v1/auth/login", json={"email":"student@example.com","password":"SecurePass123!"}).status_code == 200
     study = client.post("/api/v1/studies", json={"modality":"CR"}).json()
     sid = study["id"]

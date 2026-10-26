@@ -1,7 +1,13 @@
 from sqlalchemy import select
 from app.db.session import SessionLocal
 from app.models import ImagingStudy, Role, User
+from app.ml.validation import AnatomyValidation, UnsupportedMedicalImage
+from app.services import storage as storage_module
 from tests.conftest import png_bytes
+
+
+def accept_chest(_image):
+    return AnatomyValidation("test-anatomy-validator", .16, .16, .39)
 
 
 def test_login_and_me(client):
@@ -15,19 +21,33 @@ def test_admin_route_is_role_protected(student):
     assert student.get("/api/v1/admin/users").status_code == 403
 
 
-def test_create_and_validate_upload(student):
+def test_create_and_validate_upload(student, monkeypatch):
+    monkeypatch.setattr(storage_module.validator, "validate", accept_chest)
     study = student.post("/api/v1/studies", json={"modality":"CR","notes":"de-identified demo"})
     assert study.status_code == 201
     sid = study.json()["id"]
     upload = student.post(f"/api/v1/studies/{sid}/images", files={"file":("xray.png", png_bytes(), "image/png")})
     assert upload.status_code == 201
     assert upload.json()["width"] == 256
+    assert upload.json()["message"] == "Chest radiograph anatomy validated and stored"
 
 
 def test_rejects_invalid_image(student):
     sid = student.post("/api/v1/studies", json={"modality":"DX"}).json()["id"]
     result = student.post(f"/api/v1/studies/{sid}/images", files={"file":("bad.png", b"not-an-image" * 200, "image/png")})
     assert result.status_code == 422
+
+
+def test_rejects_image_when_chest_anatomy_is_not_recognized(student, monkeypatch):
+    def reject(_image):
+        raise UnsupportedMedicalImage("Chest radiograph rejected: recognizable lung fields were not found.")
+
+    monkeypatch.setattr(storage_module.validator, "validate", reject)
+    sid = student.post("/api/v1/studies", json={"modality":"CR"}).json()["id"]
+    result = student.post(f"/api/v1/studies/{sid}/images", files={"file":("random.png", png_bytes(), "image/png")})
+    assert result.status_code == 422
+    assert "lung fields were not found" in result.json()["detail"]
+    assert "CT/MRI" in result.json()["detail"]
 
 
 def test_student_cannot_access_another_students_study(student):

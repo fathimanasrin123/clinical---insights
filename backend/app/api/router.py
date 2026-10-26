@@ -94,11 +94,12 @@ async def upload_image(study_id: str, file: UploadFile = File(...), user: User =
     if study.images:
         raise HTTPException(409, "This study already has an image")
     stored = await validate_and_store(file, study.id)
+    validation = stored.pop("validation")
     image = MedicalImage(study_id=study.id, original_name=Path(file.filename or "radiograph").name, **stored)
     db.add(image)
-    log_event(db, "image.upload", "study", study.id, user, sha256=stored["sha256"])
+    log_event(db, "image.upload", "study", study.id, user, sha256=stored["sha256"], validation=validation)
     db.commit()
-    return {"id": image.id, "width": image.width, "height": image.height, "message": "Radiograph validated and stored"}
+    return {"id": image.id, "width": image.width, "height": image.height, "validation": validation, "message": "Chest radiograph anatomy validated and stored"}
 
 
 @router.post("/studies/{study_id}/analyze", status_code=202)
@@ -274,5 +275,6 @@ def audit_logs(admin: User = Depends(require_roles(Role.admin)), db: Session = D
 
 @router.get("/model/info")
 def model_info(user: User = Depends(current_user)):
-    return {"name": MODEL_ID, "version": MODEL_VERSION, "weights": settings.model_weights, "labels": ["Atelectasis", "Consolidation", "Infiltration", "Pneumothorax", "Edema", "Emphysema", "Fibrosis", "Effusion", "Pneumonia", "Pleural Thickening", "Cardiomegaly", "Nodule", "Mass", "Hernia", "Lung Lesion", "Fracture", "Lung Opacity", "Enlarged Cardiomediastinum"], "status": "loaded" if engine.model is not None else ("error" if engine.error else "loads_on_first_analysis"), "error": engine.error, "license": "Apache-2.0 (TorchXRayVision library; dataset terms apply)", "intended_use": "Research and educational chest-radiograph decision support only"}
+    from app.ml.validation import VALIDATOR_ID, validator
+    return {"name": MODEL_ID, "version": MODEL_VERSION, "weights": settings.model_weights, "labels": ["Atelectasis", "Consolidation", "Infiltration", "Pneumothorax", "Edema", "Emphysema", "Fibrosis", "Effusion", "Pneumonia", "Pleural Thickening", "Cardiomegaly", "Nodule", "Mass", "Hernia", "Lung Lesion", "Fracture", "Lung Opacity", "Enlarged Cardiomediastinum"], "status": "loaded" if engine.model is not None else ("error" if engine.error else "loads_on_first_analysis"), "error": engine.error, "input_validator": {"name": VALIDATOR_ID, "status": "loaded" if validator.model is not None else ("error" if validator.error else "loads_on_first_upload"), "error": validator.error}, "license": "Apache-2.0 (TorchXRayVision library; dataset terms apply)", "intended_use": "Research and educational chest-radiograph decision support only"}
 

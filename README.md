@@ -9,7 +9,8 @@ An end-to-end academic clinical decision-support prototype for chest radiographs
 - Next.js App Router UI with Tailwind, accessible forms, TanStack Query, Recharts, and Lucide icons
 - FastAPI REST API, SQLAlchemy, Alembic, PostgreSQL, JWT HttpOnly-cookie sessions, Argon2, and role-based access
 - Administrator, Doctor, and Student/Demo roles; students can access only their own studies
-- JPEG/PNG/DICOM validation (DICOM limited to `CR`/`DX`), randomized protected storage, size/resolution/contrast checks
+- JPEG/PNG/DICOM validation (DICOM limited to frontal chest `CR`/`DX`), randomized protected storage, size/resolution/color/contrast checks
+- Pretrained ChestX-Det PSPNet input gate requiring plausible bilateral lungs and central thoracic anatomy before any pathology inference
 - Real `densenet121-res224-all` inference, its verified 18-label set and upstream operating thresholds
 - Grad-CAM heatmap and overlay generated from DenseNet’s final dense block
 - Versioned AI and doctor-edited reports, rule-based specialty suggestions, ReportLab PDF output, and audit logs
@@ -35,13 +36,13 @@ docker compose exec backend python -m app.cli create-user \
 
 Open http://localhost:3000. API documentation is at http://localhost:8000/docs and health is at http://localhost:8000/health.
 
-The first analysis downloads the public pretrained weights into the persistent `model_cache` volume. If this cannot complete, the API returns HTTP 503 and records the failed job; it never substitutes random or hardcoded results.
+The first upload downloads the public ChestX-Det anatomy-validator weights, and the first analysis downloads the pathology-classifier weights into the persistent `model_cache` volume. If verified weights cannot load, the API returns HTTP 503; it never substitutes random or hardcoded results.
 
 ## Local development
 
 Backend (Python 3.11 recommended): Terminal 1
 
-```bash
+```bashy
 python3.11 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r backend/requirements.txt
@@ -51,6 +52,7 @@ alembic upgrade head
 python -m app.cli create-user --email admin@example.com --name "Admin User" --role admin
 uvicorn app.main:app --reload
 ```
+
 `
 Frontend: Terminal 2
 
@@ -96,4 +98,3 @@ python ml/evaluation/evaluate.py predictions.csv --out evaluation.json
 - [Testing and deployment](docs/TESTING.md)
 
 The supplied review deck informed the project purpose and workflow. Where it proposed multiple modalities, this implementation narrows scope to chest CR/DX because the selected model is not trained to process CT or MRI.
-

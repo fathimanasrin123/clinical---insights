@@ -2,7 +2,7 @@
 
 ## Automated coverage
 
-- Backend: login, account state, RBAC, study ownership, database-derived dashboard counts, valid/invalid image handling, specialty rules, safe report wording, preprocessing dimensions.
+- Backend: login, account state, RBAC, study ownership, database-derived dashboard counts, corrupt/blank/color/non-chest image rejection, anatomical mask acceptance rules, specialty rules, safe report wording, and preprocessing dimensions.
 - AI: deterministic real-weight inference and heatmap alignment are opt-in with `RUN_MODEL_TEST=1`.
 - Frontend: Playwright checks the login experience, safety language, and validation.
 
